@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>青学授業マップ - スマホ対応版</title>
+    <style>
+        body { margin: 0; padding: 0; background-color: #1a1a24; font-family: 'Segoe UI', sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; color: #fff; }
+
+        /* --- ステータスバー --- */
+        #status-display {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            background: rgba(40, 40, 50, 0.9); padding: 10px 25px; border-radius: 50px;
+            border: 1px solid rgba(255, 255, 255, 0.2); z-index: 110; backdrop-filter: blur(10px);
+            white-space: nowrap; /* 文字の折り返しを防ぐ */
+        }
+        #status-display .time { font-weight: bold; color: #64b4ff; margin-right: 10px; }
+
+        /* --- コントロールパネル --- */
+        .left-panel {
+            position: absolute; left: 20px; top: 80px; width: 240px;
+            display: flex; flex-direction: column; gap: 15px; z-index: 100;
+        }
+        .day-selector {
+            background: rgba(30, 30, 40, 0.8); padding: 10px; border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1); display: flex; justify-content: space-between;
+        }
+        .day-btn {
+            background: transparent; border: none; color: #666; cursor: pointer; padding: 5px 8px;
+            font-weight: bold; transition: all 0.3s; border-radius: 5px;
+        }
+        .day-btn.active { color: #fff; background: rgba(100, 180, 255, 0.3); }
+
+        .manual-panel {
+            background: rgba(30, 30, 40, 0.8); padding: 15px; border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px);
+            max-height: 60vh; overflow-y: auto;
+        }
+        .manual-panel h4 { margin: 0 0 10px 0; font-size: 12px; color: #aaa; text-transform: uppercase; }
+        .class-item {
+            padding: 10px; margin-bottom: 8px; border-radius: 8px; background: rgba(255,255,255,0.05);
+            cursor: pointer; font-size: 13px; transition: all 0.3s; border: 1px solid transparent;
+        }
+        .class-item.selected-manual { background: rgba(46, 204, 113, 0.2); border-color: #2ecc71; color: #2ecc71; }
+
+        /* --- 3Dマップ設定 --- */
+        .scene { perspective: 1500px; transform: translateY(40px); transition: transform 0.3s ease; }
+        .map {
+            width: 800px; height: 600px; position: relative; transform-style: preserve-3d;
+            transform: rotateX(60deg) rotateZ(-35deg);
+            background-image: linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
+            background-size: 20px 20px; background-color: rgba(40, 40, 50, 0.4);
+        }
+        .flat-area { position: absolute; background: rgba(150, 150, 160, 0.15); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .corridor { width: 680px; height: 60px; left: 80px; top: 270px; }
+        .entrance { width: 90px; height: 120px; left: 220px; top: 150px; }
+
+        .room { position: absolute; transform-style: preserve-3d; transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        #e106 { width: 140px; height: 150px; left: 80px; top: 120px; }
+        #e105 { width: 140px; height: 150px; left: 310px; top: 120px; }
+        #e104 { width: 140px; height: 150px; left: 450px; top: 120px; }
+        #e103 { width: 130px; height: 180px; left: 210px; top: 330px; }
+        #e102 { width: 140px; height: 180px; left: 390px; top: 330px; }
+        #e101 { width: 150px; height: 210px; left: 580px; top: 330px; }
+
+        .face { position: absolute; transition: all 0.5s ease; }
+        .top { width: 100%; height: 100%; background: rgba(100, 180, 255, 0.1); backdrop-filter: blur(5px); border: 1px solid rgba(255, 255, 255, 0.2); transform: translateZ(40px); display: flex; justify-content: center; align-items: center; font-size: 16px; font-weight: bold; color: rgba(255,255,255,0.3); }
+        .front, .back, .left, .right { background: rgba(100, 180, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); height: 40px; }
+        .front { width: 100%; bottom: 0; transform-origin: bottom; transform: rotateX(-90deg); }
+        .back { width: 100%; top: 0; transform-origin: top; transform: rotateX(90deg); }
+        .right { width: 40px; height: 100%; right: 0; transform-origin: right; transform: rotateY(90deg); }
+        .left { width: 40px; height: 100%; left: 0; transform-origin: left; transform: rotateY(-90deg); }
+
+        .active-now { transform: translateZ(45px); }
+        .active-now .top { background: rgba(231, 76, 60, 0.6); box-shadow: 0 0 30px rgba(231, 76, 60, 0.8); border-color: #ff7675; color: #fff; }
+        .active-next { transform: translateZ(25px); }
+        .active-next .top { background: rgba(241, 196, 15, 0.5); box-shadow: 0 0 25px rgba(241, 196, 15, 0.7); border-color: #ffeaa7; color: #fff; }
+        .active-manual { transform: translateZ(60px) !important; }
+        .active-manual .top { background: rgba(46, 204, 113, 0.7) !important; box-shadow: 0 0 40px rgba(46, 204, 113, 0.9) !important; border-color: #55efc4 !important; color: #fff !important; }
+
+        .room::before { content: ''; position: absolute; width: 100%; height: 100%; background: rgba(0,0,0,0.5); filter: blur(10px); transition: all 0.5s ease; pointer-events: none; }
+
+        /* ========================================= */
+        /* ★ ここから下がスマホ用のレスポンシブデザイン ★ */
+        /* ========================================= */
+        @media screen and (max-width: 800px) {
+            .scene {
+                /* マップ全体を45%に縮小し、少し上に移動させます */
+                transform: translateY(-80px) scale(0.45);
+            }
+            .left-panel {
+                /* パネルを左上から「画面の下部」へ移動させます */
+                top: auto;
+                bottom: 20px;
+                left: 5%;
+                width: 90%;
+                gap: 8px;
+            }
+            .manual-panel {
+                /* リストが高くなりすぎないように制限し、スクロールさせます */
+                max-height: 35vh;
+                padding: 10px;
+            }
+            #status-display {
+                /* 上部のバーもスマホの幅に合わせます */
+                width: 90%;
+                font-size: 13px;
+                padding: 8px;
+                top: 15px;
+                box-sizing: border-box;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="status-display">
+        <span class="time" id="current-time-text">00:00</span>
+        <span id="status-message">Loading...</span>
+    </div>
+
+    <div class="left-panel">
+        <div class="day-selector">
+            <button class="day-btn" onclick="setDay(1)">月</button>
+            <button class="day-btn" onclick="setDay(2)">火</button>
+            <button class="day-btn" onclick="setDay(3)">水</button>
+            <button class="day-btn" onclick="setDay(4)">木</button>
+            <button class="day-btn" onclick="setDay(5)">金</button>
+        </div>
+
+        <div class="manual-panel">
+            <h4 id="selected-day-label">Schedule</h4>
+            <div id="class-list-container"></div>
+        </div>
+    </div>
+
+    <div class="scene">
+        <div class="map">
+            <div class="flat-area corridor"></div>
+            <div class="flat-area entrance"></div>
+            <div class="room" id="e106"><div class="face front"></div><div class="face right"></div><div class="face back"></div><div class="face left"></div><div class="face top">E-106</div></div>
+            <div class="room" id="e105"><div class="face front"></div><div class="face right"></div><div class="face back"></div><div class="face left"></div><div class="face top">E-105</div></div>
+            <div class="room" id="e104"><div class="face front"></div><div class="face right"></div><div class="face back"></div><div class="face left"></div><div class="face top">E-104</div></div>
+            <div class="room" id="e103"><div class="face front"></div><div class="face right"></div><div class="face back"></div><div class="face left"></div><div class="face top">E-103</div></div>
+            <div class="room" id="e102"><div class="face front"></div><div class="face right"></div><div class="face back"></div><div class="face left"></div><div class="face top">E-102</div></div>
+            <div class="room" id="e101"><div class="face front"></div><div class="face right"></div><div class="face back"></div><div class="face left"></div><div class="face top">E-101</div></div>
+        </div>
+    </div>
+
+    <script>
+        // 実際の時間割データ
+        const fullSchedule = {
+            1: [ 
+                { id: "m2", period: 2, start: "11:00", end: "12:30", name: "数値解析", room: "f408" },
+                { id: "m3", period: 3, start: "13:20", end: "14:50", name: "統計力学Ⅰ", room: "e304" }
+            ],
+            2: [ 
+                { id: "t1", period: 1, start: "09:00", end: "10:30", name: "電気・電子回路入門", room: "未登録" },
+                { id: "t2", period: 2, start: "11:00", end: "12:30", name: "コンピュータアプリケーション演習", room: "未登録" },
+                { id: "t3", period: 3, start: "13:20", end: "14:50", name: "原子核物理", room: "f307" },
+                { id: "t4", period: 4, start: "15:05", end: "16:35", name: "物理専門実験Ⅰ", room: "l602" },
+                { id: "t5", period: 5, start: "16:50", end: "18:20", name: "青スタ(オンライン)", room: "未登録" }
+            ],
+            3: [ 
+                { id: "w2", period: 2, start: "11:00", end: "12:30", name: "相対論", room: "d214" }
+            ],
+            4: [ 
+                { id: "th2", period: 2, start: "11:00", end: "12:30", name: "固体物理", room: "f307" },
+                { id: "th3", period: 3, start: "13:20", end: "14:50", name: "天体物理概論", room: "e307" },
+                { id: "th4", period: 4, start: "15:05", end: "16:35", name: "最新物理講義", room: "e106" }
+            ],
+            5: [ 
+                { id: "f2", period: 2, start: "11:00", end: "12:30", name: "量子力学Ⅱ", room: "e106" },
+                { id: "f3", period: 3, start: "13:20", end: "14:50", name: "English Comprehension A", room: "未登録" },
+                { id: "f4", period: 4, start: "15:05", end: "16:35", name: "統計力学Ⅰ", room: "e105" }
+            ]
+        };
+
+        // 実際の現在時刻を取得
+        let currentSelectedDay = new Date().getDay();
+        if (currentSelectedDay === 0 || currentSelectedDay === 6) currentSelectedDay = 1;
+
+        let manualSelectedRoom = null;
+
+        function setDay(dayIndex) {
+            currentSelectedDay = dayIndex;
+            renderDayButtons();
+            renderClassList();
+            updateStatus();
+        }
+
+        function renderDayButtons() {
+            const btns = document.querySelectorAll('.day-btn');
+            btns.forEach((btn, idx) => {
+                if (idx + 1 === currentSelectedDay) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+        }
+
+        function renderClassList() {
+            const container = document.getElementById('class-list-container');
+            const label = document.getElementById('selected-day-label');
+            const dayNames = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+            label.innerText = dayNames[currentSelectedDay];
+            container.innerHTML = '';
+
+            const dayClasses = fullSchedule[currentSelectedDay] || [];
+            
+            if (dayClasses.length === 0) {
+                container.innerHTML = '<div style="font-size:12px; color:#555;">授業はありません</div>';
+                return;
+            }
+
+            dayClasses.forEach(c => {
+                const item = document.createElement('div');
+                item.className = 'class-item';
+                if (manualSelectedRoom === c.room) item.classList.add('selected-manual');
+                
+                let roomDisplay = c.room === "未登録" ? "教室未登録" : c.room.toUpperCase();
+                item.innerHTML = `<strong>${c.period}限: ${c.name}</strong><br>${roomDisplay} (${c.start}〜)`;
+                item.onclick = () => {
+                    manualSelectedRoom = (manualSelectedRoom === c.room) ? null : c.room;
+                    renderClassList();
+                    updateStatus();
+                };
+                container.appendChild(item);
+            });
+        }
+
+        function updateStatus() {
+            const now = new Date(); 
+            const timeStr = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+            document.getElementById('current-time-text').innerText = now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+
+            const dayClasses = fullSchedule[currentSelectedDay] || [];
+            
+            let current = dayClasses.find(c => timeStr >= c.start && timeStr <= c.end);
+            let next = dayClasses.filter(c => timeStr < c.start).sort((a, b) => a.start.localeCompare(b.start))[0];
+
+            const rooms = document.querySelectorAll('.room');
+            rooms.forEach(r => r.classList.remove('active-now', 'active-next', 'active-manual'));
+
+            if (current) {
+                const el = document.getElementById(current.room);
+                if (el) el.classList.add('active-now');
+            }
+            if (next) {
+                const el = document.getElementById(next.room);
+                if (el) el.classList.add('active-next');
+            }
+            if (manualSelectedRoom) {
+                const el = document.getElementById(manualSelectedRoom);
+                if (el) el.classList.add('active-manual');
+            }
+
+            const msg = document.getElementById('status-message');
+            if (current) msg.innerText = `現在 ${current.period}限: ${current.name}`;
+            else if (next) msg.innerText = `次は ${next.period}限: ${next.name}`;
+            else msg.innerText = `今日の授業は終了しました`;
+        }
+
+        setDay(currentSelectedDay);
+        setInterval(updateStatus, 1000);
+    </script>
+</body>
+</html>
